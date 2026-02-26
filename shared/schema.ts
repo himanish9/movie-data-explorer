@@ -6,6 +6,7 @@ import { z } from "zod";
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
+  faceEncoding: text("face_encoding"),
 });
 
 export const movies = pgTable("movies", {

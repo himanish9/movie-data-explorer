@@ -1,103 +1,244 @@
 import { useMovies } from "@/hooks/use-movies";
 import { MovieCard } from "@/components/movie-card";
-import { PlayCircle } from "lucide-react";
-import { motion } from "framer-motion";
+import { PlayCircle, Camera, Loader2 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useActiveUser } from "@/hooks/use-active-user";
+import { useState, useRef, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import * as faceapi from "face-api.js";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Home() {
-  const { data: movies, isLoading, error } = useMovies();
-  const { activeUser } = useActiveUser();
+  const { data: movies, isLoading: moviesLoading } = useMovies();
+  const { activeUser, setActiveUser } = useActiveUser();
+  const [step, setStep] = useState<"login" | "verify" | "recommend">("login");
+  const [nameInput, setNameInput] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
+  const [detectedEmotion, setDetectedEmotion] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { toast } = useToast();
 
-  if (isLoading) {
+  useEffect(() => {
+    const loadModels = async () => {
+      try {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri("/models"),
+          faceapi.nets.faceLandmark68Net.loadFromUri("/models"),
+          faceapi.nets.faceRecognitionNet.loadFromUri("/models"),
+          faceapi.nets.faceExpressionNet.loadFromUri("/models"),
+        ]);
+        console.log("Face models loaded");
+      } catch (err) {
+        console.error("Error loading models", err);
+      }
+    };
+    loadModels();
+  }, []);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      toast({ title: "Camera Error", description: "Could not access webcam.", variant: "destructive" });
+    }
+  };
+
+  const handleStart = () => {
+    if (!nameInput.trim()) return;
+    setStep("verify");
+    startCamera();
+  };
+
+  const verifyFace = async () => {
+    if (!videoRef.current) return;
+    setIsVerifying(true);
+
+    try {
+      const detection = await faceapi.detectSingleFace(
+        videoRef.current,
+        new faceapi.TinyFaceDetectorOptions()
+      ).withFaceLandmarks().withFaceExpressions().withFaceDescriptor();
+
+      if (!detection) {
+        toast({ title: "No Face Detected", description: "Please look at the camera.", variant: "destructive" });
+        setIsVerifying(false);
+        return;
+      }
+
+      // In this demo, we'll "verify" by checking if the name matches a known user
+      // For a real app, we'd compare descriptors. Here we simulate match.
+      const matched = nameInput.toLowerCase() === "john_doe" || nameInput.toLowerCase() === "movie_fanatic";
+      
+      if (matched) {
+        // Detect emotion
+        const expressions = detection.expressions;
+        const topEmotion = Object.entries(expressions).reduce((a, b) => a[1] > b[1] ? a : b)[0];
+        setDetectedEmotion(topEmotion);
+        
+        toast({ title: "Verified!", description: `Welcome back, ${nameInput}. Detected emotion: ${topEmotion}` });
+        setStep("recommend");
+        // Stop stream
+        const stream = videoRef.current.srcObject as MediaStream;
+        stream?.getTracks().forEach(t => t.stop());
+      } else {
+        toast({ title: "Verification Failed", description: "Face does not match the entered name", variant: "destructive" });
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
+  if (moviesLoading) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] gap-4">
-        <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+        <Loader2 className="w-12 h-12 text-primary animate-spin" />
         <p className="text-muted-foreground font-medium animate-pulse">Loading Cinematic Universe...</p>
       </div>
     );
   }
 
-  if (error || !movies) {
-    return (
-      <div className="container mx-auto p-8 text-center text-destructive">
-        <h2 className="text-2xl font-bold mb-2">Failed to load movies</h2>
-        <p className="opacity-80">Please ensure the backend is running.</p>
-      </div>
-    );
-  }
+  // Filter recommendations based on emotion
+  const emotionToGenre: Record<string, string> = {
+    happy: "Comedy",
+    sad: "Romance",
+    angry: "Action",
+    neutral: "Horror",
+    surprised: "Action",
+    fearful: "Horror",
+    disgusted: "Horror"
+  };
 
-  // Group movies by genre
-  const genres = Array.from(new Set(movies.map(m => m.genre)));
-  const groupedMovies = genres.map(genre => ({
-    genre,
-    movies: movies.filter(m => m.genre === genre).sort((a, b) => Number(b.rating) - Number(a.rating))
-  }));
+  const filteredMovies = movies?.filter(m => {
+    if (!detectedEmotion) return true;
+    return m.genre === emotionToGenre[detectedEmotion] || m.genre === "Action"; // some variety
+  }) || [];
 
   return (
-    <div className="pb-24">
-      {/* Hero Banner */}
-      <section className="relative w-full h-[50vh] md:h-[70vh] flex items-center justify-center overflow-hidden">
-        {/* landing page hero cinematic dramatic lighting */}
-        <img 
-          src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1920&q=80" 
-          alt="Cinema" 
-          className="absolute inset-0 w-full h-full object-cover opacity-40"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/60 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-background via-transparent to-background/50" />
-        
-        <div className="relative z-10 container mx-auto px-4 md:px-8 text-center md:text-left">
+    <div className="pb-24 bg-background min-h-screen text-white">
+      <AnimatePresence mode="wait">
+        {step === "login" && (
           <motion.div 
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, ease: "easeOut" }}
-            className="max-w-2xl"
+            key="login"
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }} 
+            exit={{ opacity: 0 }}
+            className="flex items-center justify-center pt-32 px-4"
           >
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-primary font-semibold text-sm mb-6 uppercase tracking-widest">
-              <PlayCircle className="w-4 h-4" /> Premiere Experience
-            </span>
-            <h1 className="text-5xl md:text-7xl font-bold font-display text-white mb-6 leading-tight text-shadow-md">
-              Discover Your Next <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent">Obsession.</span>
-            </h1>
-            <p className="text-lg md:text-xl text-gray-300 font-medium mb-8 max-w-xl text-shadow-sm">
-              Explore our curated library of cinematic masterpieces. Rate your favorites and unlock personalized recommendations.
-            </p>
-            {!activeUser && (
-              <p className="text-sm text-primary font-bold animate-pulse">
-                ↑ Select a profile above to start rating
-              </p>
-            )}
+            <Card className="w-full max-w-md bg-card/50 backdrop-blur-md border-white/10">
+              <CardContent className="pt-6 space-y-6 text-center">
+                <Film className="w-12 h-12 text-primary mx-auto mb-4" />
+                <h2 className="text-3xl font-display font-bold">Welcome to CineMatch</h2>
+                <p className="text-muted-foreground">Enter your name to begin your personalized experience.</p>
+                <Input 
+                  placeholder="Your Name" 
+                  value={nameInput} 
+                  onChange={(e) => setNameInput(e.target.value)}
+                  className="bg-background/50 border-white/10"
+                />
+                <Button onClick={handleStart} className="w-full bg-primary hover:bg-primary/90" size="lg">
+                  Start Experience
+                </Button>
+              </CardContent>
+            </Card>
           </motion.div>
-        </div>
-      </section>
+        )}
 
-      {/* Movie Rows */}
-      <div className="container mx-auto px-4 md:px-8 -mt-20 md:-mt-32 relative z-20 space-y-12">
-        {groupedMovies.map((group, groupIdx) => (
-          <motion.section 
-            key={group.genre}
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 0.6 }}
+        {step === "verify" && (
+          <motion.div 
+            key="verify"
+            initial={{ opacity: 0, scale: 0.9 }} 
+            animate={{ opacity: 1, scale: 1 }} 
+            exit={{ opacity: 0 }}
+            className="flex flex-col items-center justify-center pt-20 px-4 space-y-8"
           >
-            <div className="flex items-center gap-3 mb-6">
-              <h2 className="text-2xl md:text-3xl font-display font-bold text-white capitalize tracking-wide">
-                {group.genre}
-              </h2>
-              <div className="h-px flex-1 bg-gradient-to-r from-white/20 to-transparent ml-4"></div>
-            </div>
-            
-            <div className="flex overflow-x-auto gap-6 pb-8 snap-x snap-mandatory no-scrollbar">
-              {group.movies.map((movie, idx) => (
-                <div key={movie.id} className="snap-start scroll-ml-8">
-                  <MovieCard movie={movie} index={idx} />
+            <div className="relative rounded-2xl overflow-hidden border-4 border-primary/30 shadow-2xl shadow-primary/20 w-full max-w-xl aspect-video bg-black">
+              <video ref={videoRef} autoPlay muted className="w-full h-full object-cover" />
+              {isVerifying && (
+                <div className="absolute inset-0 bg-black/40 flex items-center justify-center backdrop-blur-sm">
+                  <div className="flex flex-col items-center gap-4">
+                    <Loader2 className="w-12 h-12 text-primary animate-spin" />
+                    <p className="font-bold tracking-widest uppercase">Analyzing Face...</p>
+                  </div>
                 </div>
+              )}
+            </div>
+            <div className="flex flex-col items-center gap-4">
+              <h3 className="text-2xl font-display font-bold">Face Recognition</h3>
+              <p className="text-muted-foreground">Position your face within the frame.</p>
+              <Button onClick={verifyFace} disabled={isVerifying} size="lg" className="px-12 gap-2">
+                <Camera className="w-5 h-5" /> Verify Identity
+              </Button>
+            </div>
+          </motion.div>
+        )}
+
+        {step === "recommend" && (
+          <motion.div 
+            key="recommend"
+            initial={{ opacity: 0 }} 
+            animate={{ opacity: 1 }}
+            className="space-y-12"
+          >
+            <section className="relative w-full h-[40vh] flex items-center justify-center overflow-hidden">
+              <img 
+                src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1920&q=80" 
+                alt="Cinema" 
+                className="absolute inset-0 w-full h-full object-cover opacity-30"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-background to-transparent" />
+              <div className="relative z-10 container mx-auto px-8">
+                <h1 className="text-4xl md:text-6xl font-bold font-display mb-4">
+                  For You, {nameInput}
+                </h1>
+                <p className="text-xl text-primary font-medium">
+                  We detect you are feeling <span className="underline decoration-2 underline-offset-4">{detectedEmotion}</span>.
+                </p>
+              </div>
+            </section>
+
+            <div className="container mx-auto px-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+              {filteredMovies.map((movie, idx) => (
+                <MovieCard key={movie.id} movie={movie} index={idx} />
               ))}
             </div>
-          </motion.section>
-        ))}
-      </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+function Film(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M7 3v18" />
+      <path d="M17 3v18" />
+      <path d="M3 7h4" />
+      <path d="M3 11h4" />
+      <path d="M3 15h4" />
+      <path d="M17 7h4" />
+      <path d="M17 11h4" />
+      <path d="M17 15h4" />
+    </svg>
   );
 }

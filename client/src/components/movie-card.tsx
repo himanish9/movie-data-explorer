@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Star, StarHalf, Plus, Clapperboard } from "lucide-react";
+import { Star, Play, Clapperboard } from "lucide-react";
 import { motion } from "framer-motion";
-import type { Movie } from "@shared/schema";
+import { Movie } from "@shared/schema";
+import { Button } from "@/components/ui/button";
 import { useActiveUser } from "@/hooks/use-active-user";
 import { useCreateRating } from "@/hooks/use-ratings";
 import { useToast } from "@/hooks/use-toast";
+import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 
 interface MovieCardProps {
@@ -18,19 +19,14 @@ interface MovieCardProps {
 
 export function MovieCard({ movie, predictedRating, userScore, index = 0 }: MovieCardProps) {
   const { activeUser } = useActiveUser();
-  const { toast } = useToast();
   const { mutate: rateMovie, isPending } = useCreateRating();
-  
+  const { toast } = useToast();
   const [isRateOpen, setIsRateOpen] = useState(false);
-  const [score, setScore] = useState([5]); // Default middle score
+  const [score, setScore] = useState([userScore || 5]);
 
   const handleRate = () => {
     if (!activeUser) {
-      toast({
-        title: "Sign in required",
-        description: "Please select or create a user to rate movies.",
-        variant: "destructive"
-      });
+      toast({ title: "Profile Required", description: "Please verify your identity to rate movies.", variant: "destructive" });
       return;
     }
     setIsRateOpen(true);
@@ -38,7 +34,6 @@ export function MovieCard({ movie, predictedRating, userScore, index = 0 }: Movi
 
   const submitRating = () => {
     if (!activeUser) return;
-    
     rateMovie({
       userId: activeUser.id,
       movieId: movie.id,
@@ -46,104 +41,91 @@ export function MovieCard({ movie, predictedRating, userScore, index = 0 }: Movi
     }, {
       onSuccess: () => {
         setIsRateOpen(false);
-        toast({
-          title: "Rating Submitted",
-          description: `You rated ${movie.title} ${score[0]}/10`,
-        });
-      },
-      onError: (err) => {
-        toast({
-          title: "Failed to rate",
-          description: err.message,
-          variant: "destructive"
-        });
+        toast({ title: "Rating Saved", description: `You gave ${movie.title} ${score[0]}/10.` });
       }
     });
   };
 
-  {/* generic cinema poster placeholder */}
-  const fallbackImg = "https://images.unsplash.com/photo-1485846234645-a62644f84728?w=800&q=80";
-  const displayImg = movie.imageUrl || fallbackImg;
+  const genreToCategory: Record<string, string> = {
+    "Comedy": "Funny",
+    "Action": "Action",
+    "Horror": "Horror",
+    "Romance": "Love"
+  };
+
+  const fallbackImg = "https://images.unsplash.com/photo-1485846234645-a62644f84728?w=500&q=80";
 
   return (
     <>
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: index * 0.05 }}
-        className="group relative flex-none w-[200px] md:w-[240px] aspect-[2/3] rounded-2xl overflow-hidden bg-card border border-white/5 shadow-xl hover:shadow-primary/20 hover:-translate-y-1 transition-all duration-300"
+        transition={{ delay: index * 0.05 }}
+        className="group relative flex-none w-[200px] md:w-[240px] aspect-[2/3] rounded-2xl overflow-hidden bg-card border border-white/5 shadow-xl hover:shadow-primary/20 transition-all duration-300"
       >
-        {/* Poster Image */}
-        <img 
-          src={displayImg} 
+        <img
+          src={fallbackImg}
           alt={movie.title}
-          className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
         />
-        
-        {/* Gradient Overlay */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
         
-        {/* Top Right Badges */}
+        <div className="absolute top-3 left-3 flex flex-col gap-2">
+          <Badge className="bg-primary/90 text-white backdrop-blur-md border-0 uppercase tracking-tighter text-[10px] font-bold">
+            {movie.genre}
+          </Badge>
+          <Badge variant="outline" className="bg-black/40 text-white backdrop-blur-md border-white/10 uppercase tracking-tighter text-[10px] font-bold">
+            {genreToCategory[movie.genre] || "Movie"}
+          </Badge>
+        </div>
+
         <div className="absolute top-3 right-3 flex flex-col gap-2 items-end">
-          <div className="flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/10">
-            <Star className="w-3.5 h-3.5 fill-primary text-primary" />
+          <div className="flex items-center gap-1 bg-black/60 backdrop-blur-md px-2 py-1 rounded-md border border-white/10">
+            <Star className="w-3 h-3 text-yellow-500 fill-yellow-500" />
             <span className="text-xs font-bold text-white">{movie.rating}</span>
           </div>
-          
           {predictedRating && (
-            <div className="flex items-center gap-1 bg-primary/90 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 shadow-lg">
-              <StarHalf className="w-3.5 h-3.5 text-white" />
-              <span className="text-[10px] font-bold text-white uppercase tracking-wider">
-                Rec: {predictedRating.toFixed(1)}
-              </span>
-            </div>
-          )}
-
-          {userScore && (
-            <div className="flex items-center gap-1 bg-accent/90 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20">
-              <span className="text-[10px] font-bold text-white uppercase tracking-wider">
-                You: {userScore}/10
-              </span>
+            <div className="bg-primary/90 text-white text-[10px] font-bold px-2 py-1 rounded-md backdrop-blur-md">
+              Rec: {predictedRating}
             </div>
           )}
         </div>
 
-        {/* Content */}
+        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-4 group-hover:translate-y-0">
+          <Button size="icon" className="rounded-full w-12 h-12 bg-primary shadow-lg shadow-primary/40">
+            <Play className="w-5 h-5 fill-white" />
+          </Button>
+        </div>
+
         <div className="absolute bottom-0 inset-x-0 p-4 flex flex-col justify-end">
-          <span className="text-[10px] font-bold tracking-widest uppercase text-primary/90 mb-1">
-            {movie.genre}
-          </span>
-          <h3 className="text-base md:text-lg font-bold text-white leading-tight mb-3 line-clamp-2 text-shadow-md" style={{ fontFamily: 'var(--font-display)'}}>
+          <h3 className="font-display font-bold text-lg text-white truncate leading-tight mb-3">
             {movie.title}
           </h3>
-          
-          <button 
+          <Button 
             onClick={handleRate}
-            className="w-full py-2.5 bg-white/10 hover:bg-primary backdrop-blur-md border border-white/10 rounded-xl text-sm font-semibold text-white transition-all duration-300 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 translate-y-4 group-hover:translate-y-0"
+            variant="secondary"
+            className="w-full opacity-0 group-hover:opacity-100 translate-y-4 group-hover:translate-y-0 transition-all"
           >
-            {userScore ? "Update Rating" : "Rate Movie"}
-          </button>
+            {userScore ? `Rated: ${userScore}/10` : "Rate"}
+          </Button>
         </div>
       </motion.div>
 
-      {/* Rate Dialog */}
       <Dialog open={isRateOpen} onOpenChange={setIsRateOpen}>
-        <DialogContent className="sm:max-w-[425px] bg-card/95 backdrop-blur-xl border-white/10">
+        <DialogContent className="bg-card/95 backdrop-blur-xl border-white/10 text-white">
           <DialogHeader>
-            <DialogTitle className="text-2xl font-display text-white flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2">
               <Clapperboard className="w-6 h-6 text-primary" />
               Rate "{movie.title}"
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              Share your thoughts on this {movie.genre.toLowerCase()} movie to improve your recommendations.
+              Adjust the slider to set your score.
             </DialogDescription>
           </DialogHeader>
-          
-          <div className="py-8 flex flex-col items-center justify-center gap-8">
-            <div className="text-6xl font-bold text-white font-display">
+          <div className="py-8 flex flex-col items-center gap-8">
+            <div className="text-6xl font-bold font-display">
               {score[0]}<span className="text-2xl text-muted-foreground">/10</span>
             </div>
-            
             <Slider
               defaultValue={[userScore || 5]}
               max={10}
@@ -153,20 +135,10 @@ export function MovieCard({ movie, predictedRating, userScore, index = 0 }: Movi
               onValueChange={setScore}
               className="w-full"
             />
-            
-            <div className="flex w-full justify-between text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-              <span>Terrible</span>
-              <span>Masterpiece</span>
-            </div>
           </div>
-
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsRateOpen(false)}>Cancel</Button>
-            <Button 
-              onClick={submitRating} 
-              disabled={isPending}
-              className="bg-primary hover:bg-primary/90 text-white border-none shadow-lg shadow-primary/25"
-            >
+            <Button onClick={submitRating} disabled={isPending} className="bg-primary hover:bg-primary/90">
               {isPending ? "Submitting..." : "Submit Rating"}
             </Button>
           </DialogFooter>
