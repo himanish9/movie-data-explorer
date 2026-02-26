@@ -84,7 +84,7 @@ export default function Home() {
     setIsVerifying(true);
 
     try {
-      // Basic detection first
+      console.log("Starting face detection...");
       const detection = await faceapi.detectSingleFace(
         videoRef.current,
         new faceapi.TinyFaceDetectorOptions()
@@ -96,22 +96,26 @@ export default function Home() {
         return;
       }
 
-      // Detect emotion
+      console.log("Face detected, analyzing expressions...");
       const expressions = detection.expressions;
       const topEmotion = Object.entries(expressions).reduce((a, b) => a[1] > b[1] ? a : b)[0];
       setDetectedEmotion(topEmotion);
       
-      toast({ title: "Verified!", description: `Welcome back, ${nameInput}. Detected emotion: ${topEmotion}` });
-      setStep("recommend");
-      // Stop stream
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream?.getTracks().forEach(t => t.stop());
+      console.log(`Emotion detected: ${topEmotion}. Navigating to recommendations...`);
+      toast({ title: "Analysis Complete", description: `Detected mood: ${topEmotion}. Finding movies for you!` });
+      
+      // Short delay for visual feedback
+      setTimeout(() => {
+        setStep("recommend");
+        const stream = videoRef.current?.srcObject as MediaStream;
+        stream?.getTracks().forEach(t => t.stop());
+      }, 1000);
+      
     } catch (err) {
-      console.error(err);
-      // Fallback for demo if detection fails
+      console.error("Detection error:", err);
       setDetectedEmotion("neutral");
       setStep("recommend");
-      toast({ title: "Verified (Fallback)", description: "Welcome! We've prepared some general recommendations for you." });
+      toast({ title: "Analysis Error", description: "We couldn't analyze your mood, but here are some great movies!", variant: "destructive" });
     } finally {
       setIsVerifying(false);
     }
