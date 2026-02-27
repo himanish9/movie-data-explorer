@@ -23,6 +23,14 @@ export default function Home() {
   const { toast } = useToast();
 
   useEffect(() => {
+    if (step === "login") {
+      setNameInput("");
+      setDetectedEmotion(null);
+      setIsVerifying(false);
+    }
+  }, [step]);
+
+  useEffect(() => {
     const loadModels = async () => {
       try {
         console.log("Loading models from /models...");
