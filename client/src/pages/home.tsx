@@ -131,20 +131,32 @@ export default function Home() {
   }
 
   // Filter recommendations based on emotion
-  const emotionToGenre: Record<string, string> = {
-    happy: "Comedy",
-    sad: "Romance",
-    angry: "Action",
-    neutral: "Horror",
-    surprised: "Action",
-    fearful: "Horror",
-    disgusted: "Horror"
+  const getFilteredMovies = () => {
+    if (!detectedEmotion) return movies || [];
+    
+    const emotion = detectedEmotion.toLowerCase();
+    
+    if (emotion === "happy") {
+      // Recommend: Action, Romance
+      return movies?.filter(m => m.genre === "Action" || m.genre === "Romance") || [];
+    }
+    
+    if (emotion === "angry") {
+      // Recommend: Comedy, Action, Romance
+      // Note: "Love stories" maps to Romance in our data
+      return movies?.filter(m => m.genre === "Comedy" || m.genre === "Action" || m.genre === "Romance") || [];
+    }
+    
+    if (emotion === "neutral") {
+      // Recommend: All (Action, Romance, Comedy)
+      return movies?.filter(m => m.genre === "Action" || m.genre === "Romance" || m.genre === "Comedy") || [];
+    }
+
+    // Default fallback
+    return movies || [];
   };
 
-  const filteredMovies = movies?.filter(m => {
-    if (!detectedEmotion) return true;
-    return m.genre === emotionToGenre[detectedEmotion] || m.genre === "Action"; // some variety
-  }) || [];
+  const filteredMovies = getFilteredMovies();
 
   return (
     <div className="pb-24 bg-background min-h-screen text-white">
