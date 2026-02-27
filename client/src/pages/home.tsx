@@ -246,6 +246,16 @@ export default function Home() {
                 <MovieCard key={movie.id} movie={movie} index={idx} />
               ))}
             </div>
+            <div className="container mx-auto px-8 py-8 flex justify-center">
+              <Button 
+                variant="outline" 
+                size="lg" 
+                onClick={() => setStep("login")}
+                className="bg-white/5 border-white/10 hover:bg-white/10 text-white gap-2 rounded-full px-8"
+              >
+                Back to Start
+              </Button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
